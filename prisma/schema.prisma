@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model TelegramRaw {
+  id               Int       @id @default(autoincrement())
+  telegramMessageId Int      @map("telegram_message_id")
+  channelId        String    @map("channel_id")
+  payload          Json      @db.JsonB
+  mediaUrls        Json?     @default("[]") @map("media_urls") @db.JsonB
+  messageDate      DateTime  @map("message_date")
+  processedAt      DateTime? @map("processed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  item             Item?
+
+  @@unique([channelId, telegramMessageId])
+  @@map("telegram_raw")
+}
+
+model Item {
+  id             Int       @id @default(autoincrement())
+  telegramRawId  Int?      @unique @map("telegram_raw_id")
+  title          String
+  summary        String    @default("")
+  body           String
+  imageUrl       String?   @map("image_url")
+  sourceUrl      String?   @map("source_url")
+  sourceName     String    @default("") @map("source_name")
+  category       String    @default("")
+  tags           Json      @default("[]") @db.JsonB
+  status         String    @default("draft")
+  language       String    @default("ar")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  publishedAt    DateTime? @map("published_at")
+  fetchedAt      DateTime  @default(now()) @map("fetched_at")
+
+  telegramRaw    TelegramRaw? @relation(fields: [telegramRawId], references: [id])
+
+  @@map("items")
+}
+
+model SyncJob {
+  id               Int       @id @default(autoincrement())
+  channelId        String    @map("channel_id")
+  startedAt        DateTime  @default(now()) @map("started_at")
+  endedAt          DateTime? @map("ended_at")
+  status           String    @default("running")
+  itemsFetched     Int       @default(0) @map("items_fetched")
+  itemsCreated     Int       @default(0) @map("items_created")
+  duplicatesSkipped Int      @default(0) @map("duplicates_skipped")
+  errorMessage     String?   @map("error_message")
+
+  @@map("sync_jobs")
+}
+
+model Channel {
+  id           Int       @id @default(autoincrement())
+  telegramId   String    @unique @map("telegram_id")
+  name         String
+  isActive     Boolean   @default(true) @map("is_active")
+  lastSyncedAt DateTime? @map("last_synced_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@map("channels")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("admin")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("users")
+}
