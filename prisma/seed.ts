@@ -10,15 +10,13 @@ async function main() {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     console.log(`Admin user already exists: ${email}`);
-    return;
+  } else {
+    const passwordHash = await bcrypt.hash(password, 12);
+    await prisma.user.create({
+      data: { email, passwordHash, role: 'admin' },
+    });
+    console.log(`Created admin user: ${email}`);
   }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.user.create({
-    data: { email, passwordHash, role: 'admin' },
-  });
-
-  console.log(`Created admin user: ${email}`);
 
   // Seed Lebanese Telegram channels with political orientations
   const channels = [
