@@ -17,8 +17,13 @@ export default function Login() {
     try {
       await login(email, password);
       navigate('/');
-    } catch {
-      setError('Invalid credentials');
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { status?: number; data?: { error?: string } } };
+      if (axiosErr.response?.status === 401) {
+        setError('Invalid credentials');
+      } else {
+        setError(axiosErr.response?.data?.error || 'Server error — check logs');
+      }
     } finally {
       setLoading(false);
     }

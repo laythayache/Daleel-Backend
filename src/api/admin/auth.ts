@@ -12,6 +12,7 @@ export const adminAuthRoutes = Router();
 adminAuthRoutes.post('/login', async (req, res, next) => {
   try {
     const { email, password } = LoginBody.parse(req.body);
+    console.log(`[Auth] Login attempt for: ${email}`);
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {

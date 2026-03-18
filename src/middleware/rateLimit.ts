@@ -6,6 +6,7 @@ export const publicApiLimiter = rateLimit({
   max: config.rateLimit.publicMax,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false, trustProxy: false },
   message: { success: false, error: 'Too many requests, please try again later' },
 });
 
@@ -14,5 +15,6 @@ export const authLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false, trustProxy: false },
   message: { success: false, error: 'Too many login attempts, please try again later' },
 });
