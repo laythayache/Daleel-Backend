@@ -55,8 +55,8 @@ async function runSyncCycle() {
   for (const channel of channels) {
     try {
       await syncChannel(channel);
-      // Delay between channels to avoid rate limits
-      await sleep(2000);
+      // Short delay between channels to avoid rate limits
+      await sleep(500);
     } catch (err) {
       console.error(`[Worker] Failed to sync channel ${channel.name}:`, err);
     }
@@ -85,7 +85,7 @@ async function syncChannel(channel: { telegramId: string; name: string; politica
     // Fetch messages — use gramjs API if configured, otherwise Puppeteer scraper
     const messages = useTelegramApi()
       ? await getChannelMessages(channelId, 100, minId)
-      : await getChannelMessagesByScraping(channelId, 50, minId);
+      : await getChannelMessagesByScraping(channelId, 100, minId);
 
     let itemsFetched = messages.length;
     let itemsCreated = 0;

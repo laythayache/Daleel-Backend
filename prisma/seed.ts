@@ -31,14 +31,11 @@ async function main() {
     { telegramId: 'sawtelchaablive', name: 'Sawt Al-Chaab Live', politicalOrientation: 'left-wing', description: 'Lebanese Communist Party radio — unverified handle' },
   ];
 
-  // Deactivate channels with known-bad handles (Future TV shut down, old NBN, etc.)
+  // Delete known-dead channels (Future TV shut down, old NBN, etc.)
   const deadChannels = ['FutureTVNews', 'NBNLebanon', 'OTVLebanon', 'RadioLibanLibre', 'SawtAlShaab', 'Tayyar_org', 'AlJadeedNews'];
-  for (const deadId of deadChannels) {
-    await prisma.channel.updateMany({
-      where: { telegramId: deadId },
-      data: { isActive: false },
-    });
-  }
+  await prisma.channel.deleteMany({
+    where: { telegramId: { in: deadChannels } },
+  });
 
   for (const ch of channels) {
     await prisma.channel.upsert({

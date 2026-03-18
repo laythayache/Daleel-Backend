@@ -73,6 +73,21 @@ export async function getChannelMessagesByScraping(
 
     await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 });
 
+    // Scroll up to load more messages only for initial backfill (minId === 0)
+    // For ongoing syncs, new messages are already visible at the bottom
+    if (minId === 0) {
+      let previousCount = 0;
+      for (let i = 0; i < 10; i++) {
+        const currentCount = await page.evaluate(
+          () => document.querySelectorAll('.tgme_widget_message_wrap').length,
+        );
+        if (currentCount >= limit || currentCount === previousCount) break;
+        previousCount = currentCount;
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+
     // Parse messages from the public preview page
     const messages = await page.evaluate(() => {
       const wraps = document.querySelectorAll('.tgme_widget_message_wrap');
