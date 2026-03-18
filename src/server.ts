@@ -19,6 +19,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const app = express();
 
+// Trust proxy (Railway, Render, etc. run behind a reverse proxy)
+app.set('trust proxy', 1);
+
 // Body parsing
 app.use(express.json());
 
