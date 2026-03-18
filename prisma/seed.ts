@@ -7,16 +7,13 @@ async function main() {
   const email = process.env.ADMIN_EMAIL || 'admin@daleel.com';
   const password = process.env.ADMIN_PASSWORD || 'changeme123';
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    console.log(`Admin user already exists: ${email}`);
-  } else {
-    const passwordHash = await bcrypt.hash(password, 12);
-    await prisma.user.create({
-      data: { email, passwordHash, role: 'admin' },
-    });
-    console.log(`Created admin user: ${email}`);
-  }
+  const passwordHash = await bcrypt.hash(password, 12);
+  await prisma.user.upsert({
+    where: { email },
+    update: { passwordHash },
+    create: { email, passwordHash, role: 'admin' },
+  });
+  console.log(`Upserted admin user: ${email} (password synced)`);
 
   // Seed Lebanese Telegram channels with political orientations
   // Verified against Telemetr.io / TGStat on 2026-03-18
