@@ -27,7 +27,7 @@ export const config = {
   chromiumPath: optional('CHROMIUM_PATH', ''),
 
   corsOrigin: optional('CORS_ORIGIN', 'http://localhost:3001'),
-  syncIntervalMs: parseInt(optional('SYNC_INTERVAL_MS', '300000'), 10),
+  syncIntervalMs: parseInt(optional('SYNC_INTERVAL_MS', '60000'), 10),
 
   adminEmail: optional('ADMIN_EMAIL', 'admin@daleel.com'),
   adminPassword: optional('ADMIN_PASSWORD', 'changeme123'),
