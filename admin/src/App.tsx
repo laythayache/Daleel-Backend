@@ -1,14 +1,20 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import Layout from './components/Layout';
 import Login from './pages/Login';
-import Overview from './pages/Overview';
-import Items from './pages/Items';
-import ItemEdit from './pages/ItemEdit';
-import RawTelegram from './pages/RawTelegram';
-import Channels from './pages/Channels';
-import SyncLogs from './pages/SyncLogs';
-import Analytics from './pages/Analytics';
+
+const Overview = lazy(() => import('./pages/Overview'));
+const Items = lazy(() => import('./pages/Items'));
+const ItemEdit = lazy(() => import('./pages/ItemEdit'));
+const RawTelegram = lazy(() => import('./pages/RawTelegram'));
+const Channels = lazy(() => import('./pages/Channels'));
+const SyncLogs = lazy(() => import('./pages/SyncLogs'));
+const Analytics = lazy(() => import('./pages/Analytics'));
+
+const Loading = () => (
+  <div className="flex items-center justify-center h-64">Loading...</div>
+);
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -26,15 +32,17 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <Layout>
-              <Routes>
-                <Route path="/" element={<Overview />} />
-                <Route path="/items" element={<Items />} />
-                <Route path="/items/:id" element={<ItemEdit />} />
-                <Route path="/raw" element={<RawTelegram />} />
-                <Route path="/channels" element={<Channels />} />
-                <Route path="/sync-logs" element={<SyncLogs />} />
-                <Route path="/analytics" element={<Analytics />} />
-              </Routes>
+              <Suspense fallback={<Loading />}>
+                <Routes>
+                  <Route path="/" element={<Overview />} />
+                  <Route path="/items" element={<Items />} />
+                  <Route path="/items/:id" element={<ItemEdit />} />
+                  <Route path="/raw" element={<RawTelegram />} />
+                  <Route path="/channels" element={<Channels />} />
+                  <Route path="/sync-logs" element={<SyncLogs />} />
+                  <Route path="/analytics" element={<Analytics />} />
+                </Routes>
+              </Suspense>
             </Layout>
           </ProtectedRoute>
         }
