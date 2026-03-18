@@ -19,19 +19,29 @@ async function main() {
   }
 
   // Seed Lebanese Telegram channels with political orientations
+  // Verified against Telemetr.io / TGStat on 2026-03-18
   const channels = [
+    // ── Verified active channels ──
     { telegramId: 'LebUpdate', name: 'Lebanese News and Updates', politicalOrientation: 'independent', description: 'English-language breaking news from Lebanon and MENA' },
-    { telegramId: 'MTVLebanonNews', name: 'MTV Lebanon News', politicalOrientation: 'pro-March 14', description: 'MTV (Murr TV) — supports March 14 Alliance, anti-Syrian' },
-    { telegramId: 'OTVLebanon', name: 'OTV News', politicalOrientation: 'pro-FPM', description: 'Orange TV — aligned with the Free Patriotic Movement' },
-    { telegramId: 'NBNLebanon', name: 'NBN News', politicalOrientation: 'pro-Amal', description: 'National Broadcasting Network — official TV of the Amal movement' },
-    { telegramId: 'almanarnews', name: 'Al-Manar TV', politicalOrientation: 'pro-Hezbollah', description: 'Media arm of Hezbollah — "Station of the Resistance"' },
-    { telegramId: 'FutureTVNews', name: 'Future TV', politicalOrientation: 'pro-Future Movement', description: 'Future Movement / Hariri family — centre-right Sunni' },
-    { telegramId: 'LBCINews', name: 'LBCI News', politicalOrientation: 'centrist', description: 'Lebanese Broadcasting Corporation International — commercially oriented, moderate' },
-    { telegramId: 'AlJadeedNews', name: 'Al Jadeed / New TV', politicalOrientation: 'independent', description: 'Independent investigative journalism — critical of establishment' },
-    { telegramId: 'RadioLibanLibre', name: 'Radio Liban Libre', politicalOrientation: 'pro-Lebanese Forces', description: 'Radio station owned by the Lebanese Forces party' },
-    { telegramId: 'SawtAlShaab', name: 'Sawt Al-Shaab (Voice of the People)', politicalOrientation: 'left-wing', description: 'Radio station owned by the Lebanese Communist Party' },
-    { telegramId: 'Tayyar_org', name: 'Tayyar.org (FPM)', politicalOrientation: 'pro-FPM', description: 'Online media arm of the Free Patriotic Movement' },
+    { telegramId: 'MTVLebanonNews', name: 'MTV Lebanon News', politicalOrientation: 'pro-March 14', description: 'MTV (Murr TV) — supports March 14 Alliance, ~1.9k subscribers' },
+    { telegramId: 'nbnlive', name: 'NBN Live', politicalOrientation: 'pro-Amal', description: 'National Broadcasting Network — official channel of the Amal movement, ~2.6k subscribers' },
+    { telegramId: 'almanarnews', name: 'Al-Manar TV', politicalOrientation: 'pro-Hezbollah', description: 'Media arm of Hezbollah — ~227k subscribers (restricted by Telegram)' },
+    { telegramId: 'manarnewsen', name: 'Al-Manar TV English', politicalOrientation: 'pro-Hezbollah', description: 'Al-Manar English-language channel — ~3.1k subscribers' },
+    { telegramId: 'aljadeednewstv', name: 'Al Jadeed / New TV', politicalOrientation: 'independent', description: 'Breaking news from Al Jadeed — ~1.4k subscribers, ~14.8% engagement' },
+    { telegramId: 'lebanonOnnews', name: 'LebanonOn News (OTV/FPM)', politicalOrientation: 'pro-FPM', description: 'LebanonOn — news portal of the Free Patriotic Movement (replaces OTV)' },
+    // ── Unverified but worth trying ──
+    { telegramId: 'LBCINews', name: 'LBCI News', politicalOrientation: 'centrist', description: 'Lebanese Broadcasting Corporation International — unverified handle' },
+    { telegramId: 'sawtelchaablive', name: 'Sawt Al-Chaab Live', politicalOrientation: 'left-wing', description: 'Lebanese Communist Party radio — unverified handle' },
   ];
+
+  // Deactivate channels with known-bad handles (Future TV shut down, old NBN, etc.)
+  const deadChannels = ['FutureTVNews', 'NBNLebanon', 'OTVLebanon', 'RadioLibanLibre', 'SawtAlShaab', 'Tayyar_org', 'AlJadeedNews'];
+  for (const deadId of deadChannels) {
+    await prisma.channel.updateMany({
+      where: { telegramId: deadId },
+      data: { isActive: false },
+    });
+  }
 
   for (const ch of channels) {
     await prisma.channel.upsert({
