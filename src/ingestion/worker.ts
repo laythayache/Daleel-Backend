@@ -2,6 +2,8 @@ import { prisma } from '../db.js';
 import { config } from '../config.js';
 import { getChannelMessages } from './telegram.js';
 import { processRawMessage } from './processor.js';
+import { enrichItem } from '../enrichment/index.js';
+import { itemEvents } from '../events.js';
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -32,7 +34,7 @@ export async function triggerManualSync(channelTelegramId: string) {
   if (!channel) throw new Error(`Channel not found: ${channelTelegramId}`);
   if (!channel.isActive) throw new Error(`Channel is inactive: ${channelTelegramId}`);
 
-  await syncChannel(channel.telegramId, channel.name);
+  await syncChannel(channel);
 }
 
 async function runSyncCycle() {
@@ -47,7 +49,7 @@ async function runSyncCycle() {
 
   for (const channel of channels) {
     try {
-      await syncChannel(channel.telegramId, channel.name);
+      await syncChannel(channel);
       // Delay between channels to avoid rate limits
       await sleep(2000);
     } catch (err) {
@@ -58,7 +60,9 @@ async function runSyncCycle() {
   console.log('[Worker] Sync cycle complete');
 }
 
-async function syncChannel(channelId: string, channelName: string) {
+async function syncChannel(channel: { telegramId: string; name: string; politicalOrientation: string }) {
+  const { telegramId: channelId, name: channelName, politicalOrientation } = channel;
+
   // Create sync job record
   const syncJob = await prisma.syncJob.create({
     data: { channelId, status: 'running' },
@@ -104,14 +108,50 @@ async function syncChannel(channelId: string, channelName: string) {
           channelId,
           messageId: msg.id,
           messageDate: new Date(msg.date * 1000),
+          politicalOrientation,
         });
 
-        await prisma.item.create({
+        const item = await prisma.item.create({
           data: {
             ...processed,
             telegramRawId: raw.id,
           },
         });
+
+        // Run enrichment pipeline (currently no-op)
+        const enrichment = await enrichItem({
+          id: item.id,
+          title: item.title,
+          body: item.body,
+          language: item.language,
+          sourceName: item.sourceName,
+          politicalOrientation: item.politicalOrientation,
+        });
+
+        // Apply enrichment results if any were returned
+        if (enrichment.category || enrichment.sentiment || enrichment.entities.length > 0 || enrichment.isWarning) {
+          await prisma.item.update({
+            where: { id: item.id },
+            data: {
+              ...(enrichment.category && { category: enrichment.category }),
+              ...(enrichment.sentiment && { sentiment: enrichment.sentiment }),
+              ...(enrichment.entities.length > 0 && { entities: enrichment.entities }),
+              ...(enrichment.isWarning && { isWarning: true }),
+            },
+          });
+
+          if (enrichment.isWarning && enrichment.warningAlert) {
+            await prisma.warningAlert.create({
+              data: {
+                itemId: item.id,
+                ...enrichment.warningAlert,
+              },
+            });
+          }
+        }
+
+        // Emit for SSE clients
+        itemEvents.emit('published', item);
 
         itemsCreated++;
       } catch (err) {

@@ -8,6 +8,7 @@ export interface RawMessageInput {
   channelId: string;
   messageId: number;
   messageDate: Date;
+  politicalOrientation: string;
 }
 
 export interface ProcessedItem {
@@ -17,11 +18,13 @@ export interface ProcessedItem {
   imageUrl: string | null;
   sourceUrl: string;
   sourceName: string;
+  politicalOrientation: string;
   category: string;
   tags: string[];
   status: string;
   language: string;
   fetchedAt: Date;
+  publishedAt: Date;
 }
 
 export function processRawMessage(input: RawMessageInput): ProcessedItem {
@@ -54,11 +57,13 @@ export function processRawMessage(input: RawMessageInput): ProcessedItem {
     imageUrl,
     sourceUrl,
     sourceName: channelName,
+    politicalOrientation: input.politicalOrientation,
     category: '',
     tags: [],
-    status: 'draft',
+    status: 'published',
     language,
     fetchedAt: messageDate,
+    publishedAt: new Date(),
   };
 }
 

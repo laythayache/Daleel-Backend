@@ -26,6 +26,9 @@ export const PublicListQuery = PaginationQuery.extend({
   tag: z.string().optional(),
   language: Language.optional(),
   q: z.string().optional(),
+  source: z.string().optional(),
+  politicalOrientation: z.string().optional(),
+  isWarning: z.coerce.boolean().optional(),
 });
 export type PublicListQuery = z.infer<typeof PublicListQuery>;
 
@@ -67,12 +70,16 @@ export type BulkStatusBody = z.infer<typeof BulkStatusBody>;
 export const CreateChannelBody = z.object({
   telegramId: z.string().min(1),
   name: z.string().min(1),
+  politicalOrientation: z.string().optional().default(''),
+  description: z.string().optional().default(''),
 });
 export type CreateChannelBody = z.infer<typeof CreateChannelBody>;
 
 export const UpdateChannelBody = z.object({
   name: z.string().min(1).optional(),
   isActive: z.boolean().optional(),
+  politicalOrientation: z.string().optional(),
+  description: z.string().optional(),
 });
 export type UpdateChannelBody = z.infer<typeof UpdateChannelBody>;
 
@@ -114,3 +121,43 @@ export function paginated<T>(data: T[], total: number, page: number, pageSize: n
 export function success<T>(data: T): ApiResponse<T> {
   return { success: true, data };
 }
+
+// Warning types
+export const WarningType = z.enum([
+  'airstrike', 'shelling', 'evacuation', 'military_operation',
+  'explosion', 'gunfire', 'roadblock', 'other',
+]);
+export type WarningType = z.infer<typeof WarningType>;
+
+export const WarningSeverity = z.enum(['critical', 'high', 'medium', 'low']);
+export type WarningSeverity = z.infer<typeof WarningSeverity>;
+
+export const CreateWarningAlertBody = z.object({
+  itemId: z.number().int(),
+  regionName: z.string().min(1),
+  regionCode: z.string().optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  warningType: WarningType,
+  severity: WarningSeverity,
+  isActive: z.boolean().optional().default(true),
+  expiresAt: z.coerce.date().optional(),
+});
+export type CreateWarningAlertBody = z.infer<typeof CreateWarningAlertBody>;
+
+export const UpdateWarningAlertBody = CreateWarningAlertBody.partial().omit({ itemId: true });
+export type UpdateWarningAlertBody = z.infer<typeof UpdateWarningAlertBody>;
+
+// Public warnings query
+export const WarningsQuery = PaginationQuery.extend({
+  region: z.string().optional(),
+  severity: WarningSeverity.optional(),
+  warningType: WarningType.optional(),
+});
+export type WarningsQuery = z.infer<typeof WarningsQuery>;
+
+// Trends query
+export const TrendsQuery = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(7),
+});
+export type TrendsQuery = z.infer<typeof TrendsQuery>;

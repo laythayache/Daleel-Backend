@@ -24,25 +24,33 @@ model TelegramRaw {
 }
 
 model Item {
-  id             Int       @id @default(autoincrement())
-  telegramRawId  Int?      @unique @map("telegram_raw_id")
-  title          String
-  summary        String    @default("")
-  body           String
-  imageUrl       String?   @map("image_url")
-  sourceUrl      String?   @map("source_url")
-  sourceName     String    @default("") @map("source_name")
-  category       String    @default("")
-  tags           Json      @default("[]") @db.JsonB
-  status         String    @default("draft")
-  language       String    @default("ar")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  publishedAt    DateTime? @map("published_at")
-  fetchedAt      DateTime  @default(now()) @map("fetched_at")
+  id                   Int       @id @default(autoincrement())
+  telegramRawId        Int?      @unique @map("telegram_raw_id")
+  title                String
+  summary              String    @default("")
+  body                 String
+  imageUrl             String?   @map("image_url")
+  sourceUrl            String?   @map("source_url")
+  sourceName           String    @default("") @map("source_name")
+  politicalOrientation String    @default("") @map("political_orientation")
+  category             String    @default("")
+  tags                 Json      @default("[]") @db.JsonB
+  sentiment            String?
+  entities             Json      @default("[]") @db.JsonB
+  isWarning            Boolean   @default(false) @map("is_warning")
+  status               String    @default("draft")
+  language             String    @default("ar")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  publishedAt          DateTime? @map("published_at")
+  fetchedAt            DateTime  @default(now()) @map("fetched_at")
 
-  telegramRaw    TelegramRaw? @relation(fields: [telegramRawId], references: [id])
+  telegramRaw          TelegramRaw? @relation(fields: [telegramRawId], references: [id])
+  warningAlert         WarningAlert?
 
+  @@index([status, isWarning])
+  @@index([status, politicalOrientation])
+  @@index([status, sourceName])
   @@map("items")
 }
 
@@ -61,14 +69,37 @@ model SyncJob {
 }
 
 model Channel {
-  id           Int       @id @default(autoincrement())
-  telegramId   String    @unique @map("telegram_id")
-  name         String
-  isActive     Boolean   @default(true) @map("is_active")
-  lastSyncedAt DateTime? @map("last_synced_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
+  id                   Int       @id @default(autoincrement())
+  telegramId           String    @unique @map("telegram_id")
+  name                 String
+  politicalOrientation String    @default("") @map("political_orientation")
+  description          String    @default("")
+  isActive             Boolean   @default(true) @map("is_active")
+  lastSyncedAt         DateTime? @map("last_synced_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
 
   @@map("channels")
+}
+
+model WarningAlert {
+  id          Int       @id @default(autoincrement())
+  itemId      Int       @unique @map("item_id")
+  regionName  String    @map("region_name")
+  regionCode  String?   @map("region_code")
+  latitude    Float?
+  longitude   Float?
+  warningType String    @map("warning_type")
+  severity    String
+  isActive    Boolean   @default(true) @map("is_active")
+  expiresAt   DateTime? @map("expires_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  item        Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([isActive, warningType])
+  @@index([regionName])
+  @@map("warning_alerts")
 }
 
 model User {
