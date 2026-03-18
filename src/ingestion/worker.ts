@@ -1,9 +1,14 @@
 import { prisma } from '../db.js';
 import { config } from '../config.js';
 import { getChannelMessages } from './telegram.js';
+import { getChannelMessagesByScraping } from './scraper.js';
 import { processRawMessage } from './processor.js';
 import { enrichItem } from '../enrichment/index.js';
 import { itemEvents } from '../events.js';
+
+function useTelegramApi(): boolean {
+  return !!(config.telegram.apiId && config.telegram.apiHash && config.telegram.session);
+}
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -77,8 +82,10 @@ async function syncChannel(channel: { telegramId: string; name: string; politica
     });
     const minId = latestRaw?.telegramMessageId ?? 0;
 
-    // Fetch messages from Telegram
-    const messages = await getChannelMessages(channelId, 100, minId);
+    // Fetch messages — use gramjs API if configured, otherwise Puppeteer scraper
+    const messages = useTelegramApi()
+      ? await getChannelMessages(channelId, 100, minId)
+      : await getChannelMessagesByScraping(channelId, 50, minId);
 
     let itemsFetched = messages.length;
     let itemsCreated = 0;
@@ -210,6 +217,12 @@ function extractMediaUrls(raw: unknown): string[] {
   if (!raw || typeof raw !== 'object') return urls;
 
   const msg = raw as Record<string, unknown>;
+
+  // Handle Puppeteer-scraped messages
+  if (msg.scraped && msg.imageUrl) {
+    urls.push(String(msg.imageUrl));
+    return urls;
+  }
 
   // gramjs media object may contain photo, document, etc.
   if (msg.photo && typeof msg.photo === 'object') {

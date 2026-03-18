@@ -24,6 +24,8 @@ export const config = {
     session: optional('TELEGRAM_SESSION', ''),
   },
 
+  chromiumPath: optional('CHROMIUM_PATH', ''),
+
   corsOrigin: optional('CORS_ORIGIN', 'http://localhost:3001'),
   syncIntervalMs: parseInt(optional('SYNC_INTERVAL_MS', '300000'), 10),
 

@@ -1,0 +1,8 @@
+# Railway / Nixpacks configuration
+# Puppeteer bundles its own Chromium, but needs system libraries to run it
+
+[phases.setup]
+nixPkgs = ["nss", "freetype", "harfbuzz", "ca-certificates", "fontconfig", "xorg.libX11", "xorg.libXcomposite", "xorg.libXdamage", "xorg.libXext", "xorg.libXfixes", "xorg.libXrandr", "xorg.libxcb", "mesa.drivers", "alsa-lib", "at-spi2-atk", "cups", "dbus", "expat", "glib", "gtk3", "pango"]
+
+[start]
+cmd = "npm start"
