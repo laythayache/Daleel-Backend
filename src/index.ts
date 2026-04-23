@@ -3,6 +3,18 @@ import { app } from './server.js';
 import { startWorker } from './ingestion/worker.js';
 import { closeBrowser } from './ingestion/scraper.js';
 
+// Never let an unhandled rejection / exception kill the process. The worker
+// loop isolates per-channel failures, but stray errors from gramjs / Puppeteer
+// / Prisma can surface as unhandled and would otherwise crash us — defeating
+// "ingestion never stops". Supervisor (PM2) will still restart on a true
+// crash, but we prefer to stay up.
+process.on('unhandledRejection', (reason) => {
+  console.error('[Daleel] Unhandled rejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[Daleel] Uncaught exception:', err);
+});
+
 const server = app.listen(config.port, () => {
   console.log(`[Daleel] Server running on port ${config.port}`);
   console.log(`[Daleel] Environment: ${config.nodeEnv}`);

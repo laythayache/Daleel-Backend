@@ -10,18 +10,29 @@ function useTelegramApi(): boolean {
   return !!(config.telegram.apiId && config.telegram.apiHash && config.telegram.session);
 }
 
-let intervalId: ReturnType<typeof setInterval> | null = null;
+// Per-channel safety cap per sync cycle. At 1-minute intervals, 2000 msgs/channel
+// × 9 channels catches up ~27 days of a high-volume feed in a few cycles, while
+// bounding worst-case runtime if one channel has tens of thousands of missed posts.
+const MAX_MESSAGES_PER_CHANNEL_PER_CYCLE = 2000;
 
-export function startWorker() {
+let intervalId: ReturnType<typeof setInterval> | null = null;
+let cycleRunning = false;
+
+// Channels that fail repeatedly get exponential cooldown so a single broken
+// channel (blocked username, rate limit, bad regex) doesn't burn the cycle on
+// every tick. Reset on any success.
+const channelFailureState = new Map<string, { consecutiveFailures: number; skipUntil: number }>();
+const MAX_COOLDOWN_CYCLES = 10;
+
+export async function startWorker() {
   console.log(`[Worker] Starting ingestion worker (interval: ${config.syncIntervalMs}ms)`);
 
-  // Run immediately on start
-  runSyncCycle().catch((err) => console.error('[Worker] Initial sync failed:', err));
+  await cleanupOrphanSyncJobs();
 
-  // Then run on interval
-  intervalId = setInterval(() => {
-    runSyncCycle().catch((err) => console.error('[Worker] Sync cycle failed:', err));
-  }, config.syncIntervalMs);
+  // Run immediately, then on interval — a mutex prevents overlap if a cycle
+  // takes longer than syncIntervalMs (common during catch-up after downtime).
+  void safeCycle();
+  intervalId = setInterval(safeCycle, config.syncIntervalMs);
 }
 
 export function stopWorker() {
@@ -29,6 +40,35 @@ export function stopWorker() {
     clearInterval(intervalId);
     intervalId = null;
     console.log('[Worker] Stopped');
+  }
+}
+
+function safeCycle() {
+  if (cycleRunning) {
+    console.log('[Worker] Previous cycle still running; skipping this tick');
+    return;
+  }
+  cycleRunning = true;
+  runSyncCycle()
+    .catch((err) => console.error('[Worker] Sync cycle failed:', err))
+    .finally(() => {
+      cycleRunning = false;
+    });
+}
+
+// Any sync_job left as 'running' is from a previous worker process that died
+// mid-sync. Mark them failed so they don't pollute the dashboard forever.
+async function cleanupOrphanSyncJobs() {
+  const result = await prisma.syncJob.updateMany({
+    where: { status: 'running' },
+    data: {
+      status: 'failed',
+      endedAt: new Date(),
+      errorMessage: 'Interrupted: worker process restarted while sync was in progress',
+    },
+  });
+  if (result.count > 0) {
+    console.log(`[Worker] Marked ${result.count} orphan sync job(s) as failed`);
   }
 }
 
@@ -52,13 +92,37 @@ async function runSyncCycle() {
 
   console.log(`[Worker] Syncing ${channels.length} channel(s)...`);
 
+  const now = Date.now();
   for (const channel of channels) {
+    const state = channelFailureState.get(channel.telegramId);
+    if (state && state.skipUntil > now) {
+      const remainingMs = state.skipUntil - now;
+      console.log(
+        `[Worker] Skipping ${channel.name} (cooldown: ${state.consecutiveFailures} consecutive failures, ${Math.ceil(remainingMs / 1000)}s remaining)`,
+      );
+      continue;
+    }
+
     try {
       await syncChannel(channel);
-      // Short delay between channels to avoid rate limits
-      await sleep(500);
+      channelFailureState.delete(channel.telegramId); // reset on success
+      await sleep(500); // gentle rate-limit buffer
     } catch (err) {
-      console.error(`[Worker] Failed to sync channel ${channel.name}:`, err);
+      const prev = channelFailureState.get(channel.telegramId);
+      const consecutiveFailures = (prev?.consecutiveFailures ?? 0) + 1;
+      // Exponential backoff: 1, 2, 4, 8, 16... cycles, capped at MAX_COOLDOWN_CYCLES
+      const cooldownCycles = Math.min(
+        Math.pow(2, consecutiveFailures - 1),
+        MAX_COOLDOWN_CYCLES,
+      );
+      channelFailureState.set(channel.telegramId, {
+        consecutiveFailures,
+        skipUntil: now + cooldownCycles * config.syncIntervalMs,
+      });
+      console.error(
+        `[Worker] Failed to sync channel ${channel.name} (fail #${consecutiveFailures}, cooldown ${cooldownCycles} cycle${cooldownCycles > 1 ? 's' : ''}):`,
+        err instanceof Error ? err.message : err,
+      );
     }
   }
 
@@ -82,10 +146,11 @@ async function syncChannel(channel: { telegramId: string; name: string; politica
     });
     const minId = latestRaw?.telegramMessageId ?? 0;
 
-    // Fetch messages — use gramjs API if configured, otherwise Puppeteer scraper
+    // Fetch every message since minId (paginated), capped per cycle.
+    // Use gramjs API if configured, otherwise Puppeteer scraper.
     const messages = useTelegramApi()
-      ? await getChannelMessages(channelId, 100, minId)
-      : await getChannelMessagesByScraping(channelId, 100, minId);
+      ? await getChannelMessages(channelId, minId, MAX_MESSAGES_PER_CHANNEL_PER_CYCLE)
+      : await getChannelMessagesByScraping(channelId, minId, MAX_MESSAGES_PER_CHANNEL_PER_CYCLE);
 
     let itemsFetched = messages.length;
     let itemsCreated = 0;

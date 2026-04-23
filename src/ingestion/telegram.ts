@@ -17,10 +17,17 @@ export async function getTelegramClient(): Promise<TelegramClient> {
   return client;
 }
 
+/**
+ * Fetch every message in `channelId` with id > minId, up to `maxMessages`.
+ * Pages backwards from newest using offsetId so gaps (e.g. after the worker
+ * was down for days) are fully bridged instead of silently dropped — the old
+ * single-call version returned only the newest `limit` messages, so anything
+ * in the middle of a large gap was lost as minId advanced past it.
+ */
 export async function getChannelMessages(
   channelId: string,
-  limit: number = 100,
   minId: number = 0,
+  maxMessages: number = 2000,
 ): Promise<Array<{
   id: number;
   date: number;
@@ -29,19 +36,32 @@ export async function getChannelMessages(
   raw: unknown;
 }>> {
   const tg = await getTelegramClient();
+  const BATCH = 100;
+  const out: Array<{ id: number; date: number; message: string; media: unknown; raw: unknown }> = [];
+  let offsetId = 0; // 0 = start from newest
 
-  const messages = await tg.getMessages(channelId, {
-    limit,
-    minId,
-  });
+  while (out.length < maxMessages) {
+    const remaining = maxMessages - out.length;
+    const limit = Math.min(BATCH, remaining);
+    const batch = await tg.getMessages(channelId, { limit, offsetId, minId });
+    if (batch.length === 0) break;
 
-  return messages.map((msg) => ({
-    id: msg.id,
-    date: msg.date ?? Math.floor(Date.now() / 1000),
-    message: msg.message ?? '',
-    media: msg.media,
-    raw: msg,
-  }));
+    for (const msg of batch) {
+      out.push({
+        id: msg.id,
+        date: msg.date ?? Math.floor(Date.now() / 1000),
+        message: msg.message ?? '',
+        media: msg.media,
+        raw: msg,
+      });
+    }
+
+    if (batch.length < limit) break; // exhausted
+    offsetId = batch[batch.length - 1].id; // oldest in batch; next page is older than this
+    if (offsetId <= minId + 1) break; // crossed the minId boundary
+  }
+
+  return out;
 }
 
 export async function disconnectTelegram() {
